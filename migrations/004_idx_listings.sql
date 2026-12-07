@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_listings_status_cat ON listings (status, category, created_at DESC)

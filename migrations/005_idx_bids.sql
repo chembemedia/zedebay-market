@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_bids_listing ON bids (listing_id, amount DESC)

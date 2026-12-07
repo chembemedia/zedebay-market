@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in – ZedBay</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<style>[x-cloak]{display:none!important}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}</style>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4" x-data="login()" x-init="init()" x-cloak>
+<div class="w-full max-w-sm">
+  <a href="/" class="block text-center text-4xl font-extrabold mb-1"><span style="color:#198a00">Zed</span><span style="color:#ef7d00">Bay</span></a>
+  <p class="text-center text-gray-500 text-sm mb-5">Sign in to buy, sell and bid. No password needed.</p>
+  <div class="bg-white border rounded-2xl p-6 shadow-sm">
+    <p x-show="error" class="mb-3 text-sm bg-red-50 text-red-700 p-2 rounded-lg" x-text="error"></p>
+
+    <template x-if="!user && step==='email'">
+      <form @submit.prevent="send()" class="space-y-3">
+        <label class="block text-sm font-medium">Email address
+          <input type="email" x-model="email" required autocomplete="username webauthn" placeholder="you@example.com" class="mt-1 w-full border rounded-lg px-3 py-2">
+        </label>
+        <button :disabled="busy" class="w-full text-white font-semibold py-2.5 rounded-full disabled:opacity-60" style="background:#198a00">Continue</button>
+      </form>
+    </template>
+
+    <template x-if="!user && step==='code'">
+      <form @submit.prevent="verify()" class="space-y-3">
+        <p class="text-sm text-gray-600">We emailed a 6-digit code to <b x-text="email"></b>. Check your spam folder if you don't see it.</p>
+        <input x-model="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="123456" class="w-full border rounded-lg px-3 py-3 text-center text-2xl tracking-widest">
+        <button :disabled="busy" class="w-full text-white font-semibold py-2.5 rounded-full disabled:opacity-60" style="background:#198a00">Sign in</button>
+        <button type="button" @click="step='email';code=''" class="w-full text-sm text-gray-500 underline">Use a different email</button>
+      </form>
+    </template>
+
+    <template x-if="user && offer">
+      <div class="space-y-3 text-center">
+        <p class="font-semibold">Signed in 🎉</p>
+        <p class="text-sm text-gray-600">Add a passkey so next time you can sign in with your fingerprint, face or screen lock instead of waiting for an email.</p>
+        <button @click="addPasskey()" class="w-full text-white font-semibold py-2.5 rounded-full" style="background:#198a00">Add a passkey</button>
+        <button @click="skip()" class="w-full text-sm text-gray-500 underline">Not now</button>
+      </div>
+    </template>
+  </div>
+</div>
+<script>
+function login() { return {
+  email:'', code:'', step:'email', user:null, offer:false, hasPasskey:false, error:'', busy:false,
+  next() { const n = new URLSearchParams(location.search).get('next') || '/'; return (n.startsWith('/') && !n.startsWith('//')) ? n : '/'; },
+  async init() {
+    try { const s = await hatchable.auth.getSession(); if (s && s.user) { this.user = s.user; location.href = this.next(); } } catch(e) {}
+  },
+  async send() {
+    this.error=''; this.busy=true;
+    try {
+      const r = await hatchable.auth.startLogin({ email: this.email });
+      this.hasPasskey = !!r.has_passkey;
+      if (this.hasPasskey && hatchable.auth.supportsPasskeys()) {
+        try { const d = await hatchable.auth.signInWithPasskey({ email: this.email }); this.user = d.user; location.href = this.next(); return; } catch(e) {}
+      }
+      this.step = 'code';
+    } catch(e) { this.error = e.message; }
+    this.busy=false;
+  },
+  async verify() {
+    this.error=''; this.busy=true;
+    try {
+      const d = await hatchable.auth.verifyCode({ email: this.email, code: this.code.trim() });
+      this.user = d.user;
+      this.offer = !this.hasPasskey && hatchable.auth.supportsPasskeys() && localStorage.getItem('passkey_offer_declined') !== '1';
+      if (!this.offer) location.href = this.next();
+    } catch(e) { this.error = e.message; }
+    this.busy=false;
+  },
+  async addPasskey() {
+    const saved = await hatchable.auth.registerPasskey().catch(() => null);
+    if (!saved) { try { localStorage.setItem('passkey_offer_declined','1'); } catch(e) {} }
+    location.href = this.next();
+  },
+  skip() { try { localStorage.setItem('passkey_offer_declined','1'); } catch(e) {} location.href = this.next(); }
+}; }
+</script>
+</body>
+</html>

@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZedBay – Buy & sell anything in Zambia</title>
+<meta name="description" content="ZedBay is Zambia's online marketplace. Buy, sell and bid on phones, cars, property, fashion and more, priced in Kwacha.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛒</text></svg>">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{zg:{DEFAULT:'#198a00',dark:'#126800',light:'#e8f5e3'},zo:{DEFAULT:'#ef7d00',dark:'#c96800'},zr:'#de2010'}}}}</script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<style>[x-cloak]{display:none!important}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}</style>
+</head>
+<body class="bg-gray-50 text-gray-900" x-data="app()" x-init="init()" x-cloak>
+
+<!-- Header -->
+<header class="bg-white border-b sticky top-0 z-20">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
+    <a href="#/" class="text-2xl font-extrabold tracking-tight" @click="resetFilters()"><span class="text-zg">Zed</span><span class="text-zo">Bay</span></a>
+    <form class="flex-1 hidden sm:flex" @submit.prevent="searchNow()">
+      <input x-model="filters.q" type="search" placeholder="Search phones, cars, chitenge, land…" class="w-full border border-r-0 rounded-l-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-zg">
+      <button class="bg-zg hover:bg-zg-dark text-white px-5 rounded-r-full font-medium">Search</button>
+    </form>
+    <div class="ml-auto sm:ml-0 flex items-center gap-2 text-sm">
+      <a href="#/sell" class="bg-zo hover:bg-zo-dark text-white font-semibold px-4 py-2 rounded-full">+ Sell</a>
+      <template x-if="user">
+        <div class="flex items-center gap-2">
+          <a href="#/account" class="font-medium hover:text-zg" x-text="shortName()"></a>
+          <button @click="signOut()" class="text-gray-500 hover:text-zr">Sign out</button>
+        </div>
+      </template>
+      <template x-if="!user && ready"><a :href="loginUrl()" class="font-medium text-zg hover:underline">Sign in</a></template>
+    </div>
+  </div>
+  <form class="sm:hidden px-4 pb-3 flex" @submit.prevent="searchNow()">
+    <input x-model="filters.q" type="search" placeholder="Search ZedBay…" class="w-full border border-r-0 rounded-l-full px-4 py-2">
+    <button class="bg-zg text-white px-4 rounded-r-full">Go</button>
+  </form>
+  <div class="h-1 flex"><div class="flex-1 bg-zg"></div><div class="flex-1 bg-zr"></div><div class="flex-1 bg-black"></div><div class="flex-1 bg-zo"></div></div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-6">
+  <div x-show="toast" x-transition class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-5 py-3 rounded-full shadow-lg z-50 text-sm" x-text="toast"></div>
+
+  <!-- HOME -->
+  <section x-show="view==='home'">
+    <div class="bg-gradient-to-r from-zg to-zg-dark text-white rounded-2xl p-6 sm:p-10 mb-6">
+      <h1 class="text-2xl sm:text-4xl font-extrabold">Buy, sell &amp; bid anywhere in Zambia</h1>
+      <p class="mt-2 text-white/90 max-w-xl">From Lusaka to Livingstone, Kitwe to Kasama. Fixed-price deals and live auctions, all in Kwacha.</p>
+    </div>
+
+    <div class="flex gap-2 overflow-x-auto pb-3 -mx-1 px-1">
+      <button @click="filters.category='';load(true)" :class="!filters.category?'bg-zg text-white':'bg-white border'" class="shrink-0 px-4 py-2 rounded-full text-sm font-medium">All</button>
+      <template x-for="c in meta.categories" :key="c.slug">
+        <button @click="filters.category=c.slug;load(true)" :class="filters.category===c.slug?'bg-zg text-white':'bg-white border'" class="shrink-0 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap"><span x-text="c.icon"></span> <span x-text="c.name"></span></button>
+      </template>
+    </div>
+
+    <div class="bg-white border rounded-xl p-3 mb-5 grid grid-cols-2 md:grid-cols-6 gap-2 text-sm">
+      <select x-model="filters.province" @change="load(true)" class="border rounded-lg px-2 py-2"><option value="">All provinces</option><template x-for="p in meta.provinces" :key="p"><option :value="p" x-text="p"></option></template></select>
+      <select x-model="filters.type" @change="load(true)" class="border rounded-lg px-2 py-2"><option value="">Buy now &amp; auctions</option><option value="fixed">Buy now only</option><option value="auction">Auctions only</option></select>
+      <input x-model="filters.min" @change="load(true)" type="number" min="0" placeholder="Min K" class="border rounded-lg px-2 py-2">
+      <input x-model="filters.max" @change="load(true)" type="number" min="0" placeholder="Max K" class="border rounded-lg px-2 py-2">
+      <select x-model="filters.sort" @change="load(true)" class="border rounded-lg px-2 py-2 col-span-2"><option value="newest">Newest first</option><option value="ending">Ending soonest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+      <template x-for="it in items" :key="it.id">
+        <a :href="'#/listing/'+it.id" class="bg-white rounded-xl border overflow-hidden hover:shadow-md transition block">
+          <div class="aspect-square bg-gray-100 flex items-center justify-center text-5xl overflow-hidden">
+            <template x-if="it.has_image"><img :src="img(it.id)" :alt="it.title" loading="lazy" class="w-full h-full object-cover"></template>
+            <template x-if="!it.has_image"><span x-text="catIcon(it.category)"></span></template>
+          </div>
+          <div class="p-3">
+            <h3 class="text-sm font-medium line-clamp-2 min-h-[2.5rem]" x-text="it.title"></h3>
+            <p class="mt-1 text-lg font-bold text-zg" x-text="money(it.price)"></p>
+            <p class="text-xs text-gray-500 mt-0.5" x-text="it.town ? it.town+', '+it.province : it.province"></p>
+            <div class="mt-2 flex items-center justify-between text-xs">
+              <template x-if="it.type==='auction'"><span class="bg-zo/10 text-zo-dark font-semibold px-2 py-0.5 rounded-full" x-text="'🔨 '+timeLeft(it.ends_at)+' · '+it.bid_count+' bid'+(it.bid_count==1?'':'s')"></span></template>
+              <template x-if="it.type==='fixed'"><span class="bg-zg-light text-zg-dark font-semibold px-2 py-0.5 rounded-full">Buy now</span></template>
+            </div>
+          </div>
+        </a>
+      </template>
+    </div>
+    <p x-show="!loading && !items.length" class="text-center text-gray-500 py-16">No listings match yet. <a href="#/sell" class="text-zg font-semibold underline">Be the first to sell something!</a></p>
+    <div class="text-center mt-6"><button x-show="more" @click="load(false)" class="bg-white border px-6 py-2 rounded-full font-medium hover:bg-gray-100">Load more</button></div>
+  </section>
+
+  <!-- LISTING -->
+  <section x-show="view==='listing'">
+    <a href="#/" class="text-sm text-zg hover:underline">← Back to listings</a>
+    <p x-show="err" class="mt-4 bg-red-50 text-zr p-3 rounded-lg" x-text="err"></p>
+    <template x-if="L">
+      <div class="mt-3 grid md:grid-cols-2 gap-6">
+        <div class="bg-white border rounded-xl overflow-hidden aspect-square flex items-center justify-center text-8xl bg-gray-100">
+          <template x-if="L.has_image"><img :src="img(L.id)" :alt="L.title" class="w-full h-full object-contain bg-white"></template>
+          <template x-if="!L.has_image"><span x-text="catIcon(L.category)"></span></template>
+        </div>
+        <div>
+          <h1 class="text-2xl font-bold" x-text="L.title"></h1>
+          <p class="text-sm text-gray-500 mt-1"><span x-text="catName(L.category)"></span> · <span class="capitalize" x-text="L.condition"></span> · <span x-text="L.town ? L.town+', '+L.province : L.province"></span></p>
+          <p class="text-sm text-gray-500">Sold by <b x-text="L.seller_name"></b></p>
+
+          <div class="mt-4 bg-white border rounded-xl p-4">
+            <p class="text-xs uppercase tracking-wide text-gray-500" x-text="L.type==='auction' ? (L.bid_count? 'Current bid':'Starting bid') : 'Price'"></p>
+            <p class="text-3xl font-extrabold text-zg" x-text="money(L.price)"></p>
+            <template x-if="L.type==='auction'">
+              <p class="text-sm text-gray-600 mt-1"><span x-text="L.bid_count"></span> bid(s) · <span x-show="L.status==='active'" x-text="timeLeft(L.ends_at)+' left'"></span><span x-show="L.status!=='active'">Auction closed</span></p>
+            </template>
+
+            <!-- Active listing actions -->
+            <template x-if="L.status==='active'">
+              <div class="mt-4">
+                <template x-if="viewer.isSeller">
+                  <div><p class="text-sm text-gray-600">This is your listing.</p>
+                  <button x-show="L.bid_count==0" @click="cancelListing()" class="mt-2 text-zr text-sm underline">Remove listing</button></div>
+                </template>
+                <template x-if="!viewer.isSeller && L.type==='auction'">
+                  <div>
+                    <template x-if="!viewer.signedIn"><a :href="loginUrl()" class="block text-center bg-zo text-white font-semibold py-3 rounded-full">Sign in to bid</a></template>
+                    <template x-if="viewer.signedIn && viewer.isHighBidder"><p class="bg-zg-light text-zg-dark p-3 rounded-lg text-sm font-medium">🏆 You're the highest bidder!</p></template>
+                    <template x-if="viewer.signedIn && !viewer.isHighBidder">
+                      <form @submit.prevent="placeBid()" class="flex gap-2">
+                        <div class="flex-1 flex items-center border rounded-full px-4"><span class="text-gray-500 mr-1">K</span><input x-model="bidAmt" type="number" step="1" :placeholder="minBid()" class="w-full py-2 focus:outline-none"></div>
+                        <button class="bg-zo hover:bg-zo-dark text-white font-semibold px-6 rounded-full">Bid</button>
+                      </form>
+                    </template>
+                    <p class="text-xs text-gray-500 mt-2" x-show="viewer.signedIn && !viewer.isHighBidder">Minimum bid: <b x-text="money(minBid())"></b></p>
+                  </div>
+                </template>
+                <template x-if="!viewer.isSeller && L.type==='fixed'">
+                  <div>
+                    <template x-if="!viewer.signedIn"><a :href="loginUrl()" class="block text-center bg-zg text-white font-semibold py-3 rounded-full">Sign in to buy</a></template>
+                    <template x-if="viewer.signedIn && !showBuy"><button @click="showBuy=true" class="w-full bg-zg hover:bg-zg-dark text-white font-semibold py-3 rounded-full">Buy now</button></template>
+                    <template x-if="viewer.signedIn && showBuy">
+                      <form @submit.prevent="buyNow()" class="space-y-3">
+                        <div class="grid grid-cols-2 gap-2 text-sm">
+                          <label class="block">Your mobile number<input x-model="form.phone" required placeholder="0977 123 456" class="mt-1 w-full border rounded-lg px-3 py-2"></label>
+                          <label class="block">Payment<select x-model="form.payment_method" class="mt-1 w-full border rounded-lg px-3 py-2"><template x-for="(v,k) in PAY" :key="k"><option :value="k" x-text="v"></option></template></select></label>
+                          <label class="block col-span-2">Delivery<select x-model="form.delivery" class="mt-1 w-full border rounded-lg px-3 py-2"><option value="pickup">I'll collect in person</option><option value="delivery">Please deliver (arrange with seller)</option></select></label>
+                          <label class="block col-span-2">Note to seller (optional)<textarea x-model="form.note" rows="2" class="mt-1 w-full border rounded-lg px-3 py-2"></textarea></label>
+                        </div>
+                        <button class="w-full bg-zg hover:bg-zg-dark text-white font-semibold py-3 rounded-full">Confirm purchase · <span x-text="money(L.price)"></span></button>
+                      </form>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </template>
+
+            <p x-show="L.status!=='active' && !viewer.order" class="mt-4 inline-block bg-gray-100 text-gray-700 px-3 py-1 rounded-full text-sm font-medium" x-text="L.status==='sold' ? 'Sold' : L.status==='ended' ? 'Ended with no bids' : 'Removed by seller'"></p>
+
+            <!-- Order panel -->
+            <template x-if="viewer.order">
+              <div class="mt-4 border-t pt-4">
+                <p class="font-semibold" x-text="viewer.order.role==='buyer' ? (L.type==='auction'?'🏆 You won this auction':'✅ Your order') : '💰 Sold!'"></p>
+                <p class="text-sm text-gray-600">Status: <b class="capitalize" x-text="viewer.order.status"></b> · <span x-text="PAY[viewer.order.payment_method]"></span> · <span x-text="viewer.order.delivery==='delivery'?'Delivery':'Pickup'"></span></p>
+                <template x-if="viewer.order.role==='buyer'"><p class="mt-2 text-sm">Seller's phone: <a class="font-bold text-zg" :href="'tel:'+viewer.order.sellerPhone" x-text="viewer.order.sellerPhone"></a> <a class="ml-2 text-xs underline" :href="'https://wa.me/'+(viewer.order.sellerPhone||'').replace('+','')" target="_blank">WhatsApp</a></p></template>
+                <template x-if="viewer.order.role==='seller'"><p class="mt-2 text-sm">Buyer: <b x-text="viewer.order.buyerName"></b> · <span x-show="viewer.order.buyerPhone"><a class="font-bold text-zg" :href="'tel:'+viewer.order.buyerPhone" x-text="viewer.order.buyerPhone"></a> <a class="ml-2 text-xs underline" :href="'https://wa.me/'+(viewer.order.buyerPhone||'').replace('+','')" target="_blank">WhatsApp</a></span><span x-show="!viewer.order.buyerPhone" class="text-gray-500">waiting for the buyer to add their number</span></p></template>
+                <div class="mt-3 flex gap-2 flex-wrap">
+                  <button x-show="viewer.order.role==='seller' && viewer.order.status==='pending'" @click="orderAction(viewer.order.id,'shipped')" class="bg-zo text-white px-4 py-2 rounded-full text-sm font-medium">Mark as sent / handed over</button>
+                  <button x-show="viewer.order.role==='buyer' && viewer.order.status!=='completed'" @click="orderAction(viewer.order.id,'completed')" class="bg-zg text-white px-4 py-2 rounded-full text-sm font-medium">I received it</button>
+                </div>
+                <template x-if="viewer.order.role==='buyer' && viewer.order.status==='pending' && L.type==='auction'">
+                  <form @submit.prevent="saveDetails()" class="mt-3 grid grid-cols-2 gap-2 text-sm bg-gray-50 p-3 rounded-lg">
+                    <p class="col-span-2 font-medium">Tell the seller how to reach you</p>
+                    <input x-model="form.phone" required placeholder="0977 123 456" class="border rounded-lg px-3 py-2">
+                    <select x-model="form.payment_method" class="border rounded-lg px-3 py-2"><template x-for="(v,k) in PAY" :key="k"><option :value="k" x-text="v"></option></template></select>
+                    <select x-model="form.delivery" class="border rounded-lg px-3 py-2 col-span-2"><option value="pickup">I'll collect in person</option><option value="delivery">Please deliver</option></select>
+                    <button class="col-span-2 bg-zg text-white py-2 rounded-full font-medium">Save details</button>
+                  </form>
+                </template>
+              </div>
+            </template>
+          </div>
+
+          <div class="mt-4 bg-white border rounded-xl p-4">
+            <h2 class="font-semibold mb-1">Description</h2>
+            <p class="text-sm whitespace-pre-line text-gray-700" x-text="L.description || 'No description provided.'"></p>
+          </div>
+
+          <template x-if="L.type==='auction' && bids.length">
+            <div class="mt-4 bg-white border rounded-xl p-4">
+              <h2 class="font-semibold mb-2">Bid history</h2>
+              <template x-for="b in bids" :key="b.at+b.amount"><div class="flex justify-between text-sm py-1 border-b last:border-0"><span x-text="b.who"></span><b x-text="money(b.amount)"></b></div></template>
+            </div>
+          </template>
+
+          <p class="mt-4 text-xs text-gray-500 bg-yellow-50 border border-yellow-200 rounded-lg p-3">🛡️ <b>Stay safe:</b> ZedBay connects buyers and sellers but does not hold or process payments. Inspect items before paying, meet in a public place, and never send money to someone you can't reach.</p>
+        </div>
+      </div>
+    </template>
+  </section>
+
+  <!-- SELL -->
+  <section x-show="view==='sell'" class="max-w-2xl mx-auto">
+    <h1 class="text-2xl font-bold mb-4">List an item</h1>
+    <form @submit.prevent="createListing()" class="bg-white border rounded-xl p-5 space-y-4 text-sm">
+      <p x-show="err" class="bg-red-50 text-zr p-3 rounded-lg" x-text="err"></p>
+      <div class="flex gap-2">
+        <button type="button" @click="sell.type='fixed'" :class="sell.type==='fixed'?'bg-zg text-white':'bg-gray-100'" class="flex-1 py-2 rounded-lg font-medium">Fixed price</button>
+        <button type="button" @click="sell.type='auction'" :class="sell.type==='auction'?'bg-zo text-white':'bg-gray-100'" class="flex-1 py-2 rounded-lg font-medium">🔨 Auction</button>
+      </div>
+      <label class="block">Title<input x-model="sell.title" required maxlength="120" placeholder="e.g. Samsung Galaxy A54, 128GB, like new" class="mt-1 w-full border rounded-lg px-3 py-2"></label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block">Category<select x-model="sell.category" class="mt-1 w-full border rounded-lg px-3 py-2"><template x-for="c in meta.categories" :key="c.slug"><option :value="c.slug" x-text="c.icon+' '+c.name"></option></template></select></label>
+        <label class="block">Condition<select x-model="sell.condition" class="mt-1 w-full border rounded-lg px-3 py-2"><option value="new">New</option><option value="used">Used</option><option value="refurbished">Refurbished</option></select></label>
+        <label class="block">Province<select x-model="sell.province" required class="mt-1 w-full border rounded-lg px-3 py-2"><option value="">Choose…</option><template x-for="p in meta.provinces" :key="p"><option :value="p" x-text="p"></option></template></select></label>
+        <label class="block">Town / area<input x-model="sell.town" placeholder="e.g. Kabulonga" class="mt-1 w-full border rounded-lg px-3 py-2"></label>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block" x-show="sell.type==='fixed'">Price (Kwacha)<input x-model="sell.price" type="number" min="1" step="any" class="mt-1 w-full border rounded-lg px-3 py-2"></label>
+        <label class="block" x-show="sell.type==='auction'">Starting bid (Kwacha)<input x-model="sell.start_price" type="number" min="1" step="any" class="mt-1 w-full border rounded-lg px-3 py-2"></label>
+        <label class="block" x-show="sell.type==='auction'">Auction length<select x-model="sell.days" class="mt-1 w-full border rounded-lg px-3 py-2"><option value="1">1 day</option><option value="3">3 days</option><option value="5">5 days</option><option value="7">7 days</option><option value="10">10 days</option></select></label>
+        <label class="block">Your mobile number<input x-model="sell.phone" required placeholder="0977 123 456" class="mt-1 w-full border rounded-lg px-3 py-2"><span class="text-xs text-gray-500">Only shared with the buyer after a sale.</span></label>
+      </div>
+      <label class="block">Description<textarea x-model="sell.description" rows="5" placeholder="Condition, features, reason for selling, pickup/delivery options…" class="mt-1 w-full border rounded-lg px-3 py-2"></textarea></label>
+      <div>
+        <label class="block">Photo<input type="file" accept="image/*" @change="pickImage($event)" class="mt-1 w-full text-sm"></label>
+        <img x-show="sell.image_data" :src="sell.image_data" class="mt-2 h-40 rounded-lg border object-cover">
+      </div>
+      <button :disabled="busy" class="w-full bg-zg hover:bg-zg-dark disabled:opacity-60 text-white font-semibold py-3 rounded-full" x-text="busy?'Publishing…':'Publish listing — free'"></button>
+    </form>
+  </section>
+
+  <!-- ACCOUNT -->
+  <section x-show="view==='account'">
+    <template x-if="me">
+      <div>
+        <h1 class="text-2xl font-bold">My ZedBay</h1>
+        <p class="text-sm text-gray-500 mb-4" x-text="me.user.email"></p>
+        <div class="flex gap-2 mb-4 overflow-x-auto">
+          <template x-for="t in [['selling','My listings'],['bidding','My bids'],['buying','Purchases'],['sales','Sales']]" :key="t[0]">
+            <button @click="tab=t[0]" :class="tab===t[0]?'bg-zg text-white':'bg-white border'" class="px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap" x-text="t[1]"></button>
+          </template>
+        </div>
+
+        <div x-show="tab==='selling'" class="space-y-2">
+          <template x-for="l in me.listings" :key="l.id"><a :href="'#/listing/'+l.id" class="bg-white border rounded-xl p-3 flex items-center justify-between hover:shadow"><div><p class="font-medium" x-text="l.title"></p><p class="text-xs text-gray-500"><span class="capitalize" x-text="l.status"></span> · <span x-text="l.type==='auction' ? l.bid_count+' bids' : 'fixed price'"></span></p></div><b class="text-zg" x-text="money(l.price)"></b></a></template>
+          <p x-show="!me.listings.length" class="text-gray-500 py-8 text-center">Nothing listed yet. <a href="#/sell" class="text-zg font-semibold underline">Sell your first item</a></p>
+        </div>
+        <div x-show="tab==='bidding'" class="space-y-2">
+          <template x-for="b in me.bids" :key="b.id"><a :href="'#/listing/'+b.id" class="bg-white border rounded-xl p-3 flex items-center justify-between hover:shadow"><div><p class="font-medium" x-text="b.title"></p><p class="text-xs text-gray-500">Your top bid <span x-text="money(b.my_bid)"></span> · <span x-text="b.status==='active' ? (b.winning?'🏆 winning':'⚠️ outbid') : (b.winning?'You won':'Closed')"></span></p></div><b x-text="money(b.current_bid)"></b></a></template>
+          <p x-show="!me.bids.length" class="text-gray-500 py-8 text-center">You haven't bid on anything yet.</p>
+        </div>
+        <div x-show="tab==='buying'" class="space-y-2">
+          <template x-for="o in me.purchases" :key="o.id"><a :href="'#/listing/'+o.listing_id" class="bg-white border rounded-xl p-3 block hover:shadow"><div class="flex justify-between"><p class="font-medium" x-text="o.title"></p><b class="text-zg" x-text="money(o.amount)"></b></div><p class="text-xs text-gray-500">From <span x-text="o.seller_name"></span> · <span class="capitalize" x-text="o.status"></span> · Seller phone: <b x-text="o.seller_phone"></b></p></a></template>
+          <p x-show="!me.purchases.length" class="text-gray-500 py-8 text-center">No purchases yet.</p>
+        </div>
+        <div x-show="tab==='sales'" class="space-y-2">
+          <template x-for="o in me.sales" :key="o.id"><a :href="'#/listing/'+o.listing_id" class="bg-white border rounded-xl p-3 block hover:shadow"><div class="flex justify-between"><p class="font-medium" x-text="o.title"></p><b class="text-zg" x-text="money(o.amount)"></b></div><p class="text-xs text-gray-500">Buyer <span x-text="o.buyer_name"></span> · <span class="capitalize" x-text="o.status"></span> · <span x-text="o.buyer_phone ? o.buyer_phone : 'awaiting buyer contact'"></span></p></a></template>
+          <p x-show="!me.sales.length" class="text-gray-500 py-8 text-center">No sales yet.</p>
+        </div>
+      </div>
+    </template>
+  </section>
+</main>
+
+<footer class="text-center text-xs text-gray-500 py-8">© ZedBay · Made for Zambia 🇿🇲 · Prices in Zambian Kwacha (ZMW)</footer>
+
+<script>
+const API = (window.__HATCHABLE__ && window.__HATCHABLE__.api) || '/api';
+const PAY = {to_arrange:'Arrange with seller',cash:'Cash',airtel_money:'Airtel Money',mtn_momo:'MTN MoMo',zamtel_kwacha:'Zamtel Kwacha',bank_transfer:'Bank transfer'};
+async function api(path, opts) {
+  const o = Object.assign({headers:{}}, opts||{});
+  if (o.json) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(o.json); }
+  const r = await fetch(API + path, o);
+  let d = {}; try { d = await r.json(); } catch(e) {}
+  if (!r.ok) { const e = new Error(d.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
+  return d;
+}
+function app() { return {
+  PAY, view:'home', ready:false, user:null, meta:{categories:[],provinces:[]},
+  filters:{q:'',category:'',province:'',type:'',sort:'newest',min:'',max:''},
+  items:[], page:1, more:false, loading:false,
+  L:null, bids:[], viewer:{}, bidAmt:'', err:'', toast:'', busy:false, showBuy:false,
+  form:{phone:'',payment_method:'to_arrange',delivery:'pickup',note:''},
+  sell:{type:'fixed',title:'',category:'electronics',condition:'used',province:'',town:'',price:'',start_price:'',days:'7',phone:'',description:'',image_data:''},
+  me:null, tab:'selling', now:Date.now(),
+  async init() {
+    setInterval(() => this.now = Date.now(), 30000);
+    window.addEventListener('hashchange', () => this.route());
+    try { const s = await window.hatchable.auth.getSession(); this.user = s && s.user; } catch(e) {}
+    this.ready = true;
+    try { this.meta = await api('/meta'); } catch(e) {}
+    this.route();
+  },
+  shortName() { const u = this.user || {}; return (u.name || (u.email||'').split('@')[0] || 'Me'); },
+  loginUrl() { return '/login?next=' + encodeURIComponent('/' + location.hash); },
+  async signOut() { await window.hatchable.auth.signOut(); this.user = null; this.me = null; location.hash = '#/'; },
+  flash(m) { this.toast = m; setTimeout(() => this.toast = '', 3500); },
+  money(n) { return 'K' + Number(n||0).toLocaleString('en-ZM', {maximumFractionDigits:2}); },
+  img(id) { return API + '/img/' + id; },
+  catIcon(s) { const c = this.meta.categories.find(c => c.slug===s); return c ? c.icon : '📦'; },
+  catName(s) { const c = this.meta.categories.find(c => c.slug===s); return c ? c.name : 'Other'; },
+  timeLeft(t) {
+    const ms = new Date(t).getTime() - this.now; if (ms <= 0) return 'Ended';
+    const m = Math.floor(ms/60000), h = Math.floor(m/60), d = Math.floor(h/24);
+    return d >= 1 ? d+'d '+(h%24)+'h' : h >= 1 ? h+'h '+(m%60)+'m' : m+'m';
+  },
+  minBid() { if (!this.L) return 0; return this.L.bid_count ? Number(this.L.current_bid) + Number(this.L.min_increment) : Number(this.L.start_price); },
+  resetFilters() { this.filters = {q:'',category:'',province:'',type:'',sort:'newest',min:'',max:''}; if (this.view==='home') this.load(true); },
+  searchNow() { if (location.hash !== '#/' && location.hash !== '') location.hash = '#/'; else this.load(true); this.view='home'; },
+  requireLogin() { if (!this.user) { location.href = this.loginUrl(); return false; } return true; },
+  async route() {
+    const h = location.hash || '#/'; this.err = ''; window.scrollTo(0,0);
+    let m;
+    if ((m = h.match(/^#\/listing\/(\d+)/))) { this.view = 'listing'; await this.openListing(m[1]); }
+    else if (h === '#/sell') { if (!this.requireLogin()) return; this.view = 'sell'; if (!this.sell.phone) this.sell.phone = ''; }
+    else if (h === '#/account') { if (!this.requireLogin()) return; this.view = 'account'; await this.loadMe(); }
+    else { this.view = 'home'; await this.load(true); }
+  },
+  async load(reset) {
+    if (reset) { this.page = 1; this.items = []; } else this.page++;
+    this.loading = true;
+    const p = new URLSearchParams(); p.set('page', this.page);
+    for (const k in this.filters) if (this.filters[k]) p.set(k, this.filters[k]);
+    try { const d = await api('/listings/list?' + p); this.items = this.items.concat(d.items); this.more = d.more; } catch(e) { this.err = e.message; }
+    this.loading = false;
+  },
+  async openListing(id) {
+    this.L = null; this.showBuy = false; this.bidAmt = '';
+    try { const d = await api('/listings/' + id); this.L = d.listing; this.bids = d.bids; this.viewer = d.viewer; }
+    catch(e) { this.err = e.message; }
+  },
+  async placeBid() {
+    try { await api('/listings/bid', {json:{listing_id:this.L.id, amount:this.bidAmt}}); this.flash('Bid placed! 🎉'); await this.openListing(this.L.id); }
+    catch(e) { this.err = e.message; this.flash(e.message); }
+  },
+  async buyNow() {
+    try { await api('/listings/buy', {json:Object.assign({listing_id:this.L.id}, this.form)}); this.flash('Order placed! Contact the seller to finish.'); await this.openListing(this.L.id); }
+    catch(e) { this.flash(e.message); }
+  },
+  async saveDetails() {
+    try { await api('/orders/update', {json:Object.assign({order_id:this.viewer.order.id, action:'details'}, this.form)}); this.flash('Details saved.'); await this.openListing(this.L.id); }
+    catch(e) { this.flash(e.message); }
+  },
+  async orderAction(id, action) {
+    try { await api('/orders/update', {json:{order_id:id, action}}); this.flash('Updated.'); await this.openListing(this.L.id); }
+    catch(e) { this.flash(e.message); }
+  },
+  async cancelListing() {
+    if (!confirm('Remove this listing?')) return;
+    try { await api('/listings/cancel', {json:{listing_id:this.L.id}}); this.flash('Listing removed.'); location.hash = '#/account'; }
+    catch(e) { this.flash(e.message); }
+  },
+  async loadMe() { try { this.me = await api('/me'); } catch(e) { if (e.status===401) this.requireLogin(); else this.err = e.message; } },
+  pickImage(ev) {
+    const f = ev.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { const im = new Image(); im.onload = () => {
+      const max = 900, s = Math.min(1, max / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width*s); c.height = Math.round(im.height*s);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      this.sell.image_data = c.toDataURL('image/jpeg', 0.82);
+    }; im.src = r.result; };
+    r.readAsDataURL(f);
+  },
+  async createListing() {
+    this.err = ''; this.busy = true;
+    try { const d = await api('/listings/create', {json:this.sell}); this.flash('Your listing is live! 🎉');
+      this.sell = Object.assign({}, this.sell, {title:'',price:'',start_price:'',description:'',image_data:'',town:''});
+      location.hash = '#/listing/' + d.id; }
+    catch(e) { this.err = e.message; window.scrollTo(0,0); }
+    this.busy = false;
+  }
+}; }
+</script>
+</body>
+</html>
