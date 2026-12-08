@@ -1,5 +1,6 @@
 import { db } from "hatchable";
 import { nameOf, normPhone, PAYMENT_METHODS } from "lib/shared.js";
+import { notify, link } from "lib/notify.js";
 
 export const access = "user";
 export const methods = ["POST"];
@@ -25,5 +26,6 @@ export default async function (req, res) {
     "INSERT INTO orders (listing_id, buyer_id, buyer_name, seller_id, amount, source, payment_method, delivery, buyer_phone, note) VALUES ($1,$2,$3,$4,$5,'buy_now',$6,$7,$8,$9) RETURNING id",
     [id, req.user.id, nameOf(req.user), rows[0].seller_id, rows[0].price_zmw, payment, delivery, phone, note]
   );
+  await notify(rows[0].seller_id, "Your item sold!", "<p><b>" + nameOf(req.user).replace(/</g, "") + "</b> bought your item for <b>K" + Number(rows[0].price_zmw).toLocaleString("en-US") + "</b>.</p><p><a href=\"" + link(id) + "\">See their contact details</a> and arrange handover.</p>");
   res.json({ order_id: o.rows[0].id });
 }

@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages (listing_id, sender_id, recipient_id, id)

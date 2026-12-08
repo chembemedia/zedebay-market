@@ -6,6 +6,7 @@ export const access = "user";
 export const methods = ["POST"];
 
 const MAX_IMG = 700 * 1024;
+const MAX_PHOTOS = 5;
 
 export default async function (req, res) {
   const b = req.body || {};
@@ -34,21 +35,27 @@ export default async function (req, res) {
     inc = start >= 10000 ? 100 : start >= 1000 ? 25 : 5;
   }
 
-  let key = null;
-  if (b.image_data) {
-    const m = String(b.image_data).match(/^data:image\/(jpeg|png|webp);base64,(.+)$/);
-    if (!m) return res.status(415).json({ error: "Photo must be a JPEG, PNG or WebP image." });
+  const imgs = (Array.isArray(b.images) ? b.images : (b.image_data ? [b.image_data] : [])).slice(0, MAX_PHOTOS);
+  const stored = [];
+  for (const d of imgs) {
+    const m = String(d).match(/^data:image\/(jpeg|png|webp);base64,(.+)$/);
+    if (!m) return res.status(415).json({ error: "Photos must be JPEG, PNG or WebP images." });
     const bin = atob(m[2]);
-    if (bin.length > MAX_IMG) return res.status(413).json({ error: "Photo is too large. Try a smaller one." });
+    if (bin.length > MAX_IMG) return res.status(413).json({ error: "One of your photos is too large. Try a smaller one." });
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    key = "listings/" + req.user.id + "/" + crypto.randomUUID() + "." + (m[1] === "jpeg" ? "jpg" : m[1]);
+    const key = "listings/" + req.user.id + "/" + crypto.randomUUID() + "." + (m[1] === "jpeg" ? "jpg" : m[1]);
     await storage.put(key, bytes, "image/" + m[1]);
+    stored.push({ key, type: "image/" + m[1] });
   }
 
   const { rows } = await db.query(
     "INSERT INTO listings (seller_id, seller_name, title, description, category, condition, province, town, type, price_zmw, start_price, min_increment, ends_at, image_key, phone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id",
-    [req.user.id, nameOf(req.user), title, description, category, condition, province, town, type, price, start, inc, endsAt, key, phone]
+    [req.user.id, nameOf(req.user), title, description, category, condition, province, town, type, price, start, inc, endsAt, stored[0] ? stored[0].key : null, phone]
   );
-  res.json({ id: rows[0].id });
+  const id = rows[0].id;
+  for (let i = 0; i < stored.length; i++) {
+    await db.query("INSERT INTO listing_images (listing_id, image_key, position, content_type) VALUES ($1,$2,$3,$4)", [id, stored[i].key, i, stored[i].type]);
+  }
+  res.json({ id });
 }

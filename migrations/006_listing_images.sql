@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS listing_images (id BIGSERIAL PRIMARY KEY, listing_id BIGINT NOT NULL, image_key TEXT NOT NULL, position INT NOT NULL DEFAULT 0, content_type TEXT NOT NULL DEFAULT 'image/jpeg')

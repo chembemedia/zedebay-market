@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_images_listing ON listing_images (listing_id, position)
